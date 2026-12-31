@@ -7,7 +7,7 @@ from typing import Any
 from aiogram.types import InlineKeyboardMarkup
 
 from bot_api_extensions import icon_button
-from config import Settings, flag_emoji
+from config import Settings, flag_emoji, country_emoji_id
 
 
 def main_menu_kb(settings: Settings, is_admin: bool = False) -> InlineKeyboardMarkup:
@@ -64,7 +64,7 @@ def store_servers_kb() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 icon_button("Telegram Store", callback_data="s2_open", style="primary", emoji_key="globe"),
-                icon_button("WhatsApp Store", callback_data="wa_soon", style="primary", emoji_key="phone"),
+                icon_button("WhatsApp Store", callback_data="s1_svc_wa_0", style="primary", custom_emoji_id="5974439408705740185", emoji_key="whatsapp"),
             ],
             [
                 icon_button("Manual Server", callback_data="s2_browse:0", style="primary", emoji_key="box"),
@@ -148,35 +148,46 @@ def build_country_grid_kb(
     total_pages: int,
     rate: float,
 ) -> InlineKeyboardMarkup:
+    """OTP country grid — premium flag custom emoji (same as Telegram Store)."""
     rows = []
     btns = []
     for item in chunk:
         usd = item["price_inr"] / rate if rate > 0 else 0.0
-        tag = item["code"] or item["name"][:10]
-        label = f"{flag_emoji(item['code'])} {tag} (₹{item['price_inr']:.0f} | ${usd:.2f})"
+        iso = (item.get("code") or "").upper().strip()
+        name = (item.get("name") or iso or "?")[:12]
+        # label: no unicode flag if we have premium custom emoji (icon shows flag)
+        cid = country_emoji_id(iso) if iso else None
+        if cid:
+            label = f"{name} (₹{item['price_inr']:.0f} | ${usd:.2f})"
+        else:
+            label = f"{flag_emoji(iso)} {name} (₹{item['price_inr']:.0f} | ${usd:.2f})"
         btns.append(
             icon_button(
                 label,
                 callback_data=f"s1_cf_{service_code}_{item['id']}_{item['price_inr']:.2f}",
                 style="success",
-                emoji_key="phone",
+                custom_emoji_id=cid,
+                emoji_key=None if cid else "phone",
             )
         )
     for i in range(0, len(btns), 2):
         rows.append(btns[i : i + 2])
 
+    # numbered-style nav
     nav = []
     if page > 0:
-        nav.append(icon_button("Prev", callback_data=f"s1_svc_{service_code}_{page - 1}", emoji_key="bolt"))
-    nav.append(icon_button(f"{page + 1}/{total_pages}", callback_data="noop", emoji_key="globe"))
+        nav.append(icon_button("«", callback_data=f"s1_svc_{service_code}_{page - 1}", style="primary"))
+    nav.append(icon_button(f"·{page + 1}/{total_pages}·", callback_data="noop", style="success"))
     if page < total_pages - 1:
-        nav.append(icon_button("Next", callback_data=f"s1_svc_{service_code}_{page + 1}", emoji_key="bolt"))
+        nav.append(icon_button("»", callback_data=f"s1_svc_{service_code}_{page + 1}", style="primary"))
     rows.append(nav)
+
+    # Search always visible
     rows.append(
         [
-            icon_button("Search", callback_data=f"s1_search_{service_code}", style="primary", emoji_key="globe"),
-            icon_button("Services", callback_data="s1_services", emoji_key="phone"),
-            icon_button("Home", callback_data="back_main", emoji_key="diamond"),
+            icon_button("Search", callback_data=f"s1_search_{service_code}", style="primary", emoji_key="search"),
+            icon_button("Services", callback_data="s1_services", style="primary", emoji_key="phone"),
+            icon_button("Home", callback_data="back_main", style="danger", emoji_key="diamond"),
         ]
     )
     return InlineKeyboardMarkup(inline_keyboard=rows)

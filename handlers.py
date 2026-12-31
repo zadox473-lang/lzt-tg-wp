@@ -904,15 +904,12 @@ def build_user_router(
             f"━━━━━━━━━━━━━━━━━━\n\n"
             "Select a service below:\n\n"
             f"{tg_emoji('globe')} <b>Telegram Store</b> — Ready-to-use Telegram accounts\n"
-            f"{tg_emoji('phone')} <b>WhatsApp Store</b> — Coming soon\n"
+            f"{tg_emoji('phone')} <b>WhatsApp Store</b> — Live OTP numbers\n"
             f"{tg_emoji('box')} <b>Manual Server</b> — Verified numbers (manual delivery)\n"
             f"{tg_emoji('bolt')} <b>Any OTP</b> — Live automated OTP numbers"
         )
         await _edit_user_card(bot, edit_msg, chat_id, text, store_servers_kb())
 
-    @router.callback_query(F.data == "wa_soon")
-    async def cb_wa_soon(call: CallbackQuery) -> None:
-        await call.answer("WhatsApp Store — Coming Soon 🚀", show_alert=True)
 
     @router.callback_query(F.data == "buy_accounts")
     async def cb_buy_accounts(call: CallbackQuery, state: FSMContext, bot: Bot) -> None:

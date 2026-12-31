@@ -381,6 +381,11 @@ class Database:
     async def set_secret_setting(self, key: str, value: str) -> None:
         await self.set_setting(key, self.secret_box.encrypt(value) if value else "")
 
+    async def get_sms_api_key(self) -> str:
+        """Tiger SMS / Any OTP API key — DB secret first, else .env SMS_API_KEY."""
+        db_key = (await self.get_secret_setting("sms_api_key")).strip()
+        return db_key or (self.settings.sms_api_key or "").strip()
+
     async def get_lzt_token(self) -> str:
         db_tok = (await self.get_secret_setting("lzt_token")).strip()
         return db_tok or self.settings.lzt_token

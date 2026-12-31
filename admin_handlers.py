@@ -46,6 +46,7 @@ class AdminStates(StatesGroup):
     promo_new = State()
     gh_token = State()
     gh_repo = State()
+    sms_key = State()
     fj_add_channel = State()
 
 
@@ -1616,6 +1617,9 @@ def build_admin_router(
                         icon_button("Update LZT Token", callback_data="lzt_set_token", style="danger", emoji_key="idcard"),
                         icon_button("Toggle SSL", callback_data="lzt_tgl_ssl", style="primary", emoji_key="shield"),
                     ],
+                    [
+                        icon_button("Update Tiger SMS Key", callback_data="sms_set_key", style="danger", emoji_key="phone"),
+                    ],
                     [icon_button("Open API Keys Page", url="https://lolz.team/account/api", style="primary", emoji_key="globe")],
                     [
                         icon_button("Re-Test API", callback_data="admin_lzt_api", style="success", emoji_key="check"),
@@ -2253,5 +2257,65 @@ def build_admin_router(
             await message.answer(f"{tg_emoji('check')} Removed admin <code>{uid}</code>")
         except ValueError:
             await message.answer(f"{tg_emoji('cross')} Invalid numeric ID.")
+
+
+    @router.callback_query(F.data == "sms_set_key")
+    async def cb_sms_set_key(call: CallbackQuery, state: FSMContext) -> None:
+        if not await _is_adm(call.from_user.id):
+            await call.answer("Admins only.", show_alert=True)
+            return
+        await state.set_state(AdminStates.sms_key)
+        await call.answer()
+        if call.message:
+            # show masked current key status
+            cur = (await db.get_sms_api_key()).strip()
+            status = f"set ({cur[:4]}…{cur[-4:]})" if len(cur) >= 8 else ("set" if cur else "not set")
+            await call.message.answer(
+                f"{tg_emoji('phone')} <b>Update Tiger SMS API Key</b>\n"
+                f"Current: <code>{status}</code>\n\n"
+                f"Get key from: https://tiger-sms.com\n"
+                f"Send the API key below (encrypted, message auto-deleted, or /cancel):"
+            )
+
+    @router.message(AdminStates.sms_key)
+    async def fsm_sms_set_key(message: Message, state: FSMContext) -> None:
+        if not message.from_user or not await _is_adm(message.from_user.id):
+            return
+        await state.clear()
+        key = (message.text or "").strip()
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        if len(key) < 10 or " " in key:
+            await message.answer(
+                f"{tg_emoji('cross')} Invalid API key format.",
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[[icon_button("Admin Menu", callback_data="admin_back", style="primary", emoji_key="crown")]]
+                ),
+            )
+            return
+        await db.set_secret_setting("sms_api_key", key)
+        sms.api_key = key
+        sms.price_cache.clear()
+        sms.country_cache.clear()
+        # quick balance test
+        bal_txt = "—"
+        try:
+            bal = await sms.get_balance()
+            bal_txt = f"${bal:.2f}"
+        except Exception as exc:
+            bal_txt = f"Err: {str(exc)[:40]}"
+        await message.answer(
+            f"{tg_emoji('check')} <b>Tiger SMS Key Updated!</b>\n"
+            f"Balance check: <code>{html.escape(bal_txt)}</code>",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [icon_button("Re-Test API", callback_data="admin_lzt_api", style="success", emoji_key="check")],
+                    [icon_button("Admin Menu", callback_data="admin_back", style="primary", emoji_key="crown")],
+                ]
+            ),
+        )
+
 
     return router

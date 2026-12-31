@@ -46,14 +46,25 @@ class TigerSMSClient:
             await self._session.close()
             self._session = None
 
+    async def _resolve_api_key(self) -> str:
+        """Prefer admin-panel key (encrypted in DB), fallback to .env."""
+        try:
+            key = (await self.db.get_sms_api_key()).strip()
+        except Exception:
+            key = (self.api_key or "").strip()
+        if key:
+            self.api_key = key
+        return self.api_key
+
     @property
     def configured(self) -> bool:
-        return bool(self.api_key and self.base_url)
+        return bool((self.api_key or "").strip() and self.base_url)
 
     async def _call(self, params: dict[str, Any], timeout: float = 15.0) -> str:
-        if not self.configured:
-            raise SMSProviderError("SMS_API_KEY is not configured in .env")
-        query = {"api_key": self.api_key, **params}
+        key = await self._resolve_api_key()
+        if not key or not self.base_url:
+            raise SMSProviderError("Tiger SMS API key not set. Admin → Update Tiger SMS Key")
+        query = {"api_key": key, **params}
         sess = await self._get_session()
         async with sess.get(self.base_url, params=query, timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
             return (await resp.text()).strip()
